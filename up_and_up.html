@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="description" content="UP & UP — a quiet little game about climbing, growing and going a little further.">
+<title>UP & UP</title>
+<style>
+/* =====================================================================
+   UP & UP — game shell
+   A deliberately restrained monochrome interface.  The game world owns
+   the screen; the interface stays small, useful and out of the way.
+   ===================================================================== */
+:root{
+  color-scheme:dark;
+  --ink:#f3f2ee;
+  --muted:#888783;
+  --quiet:#5d5c59;
+  --line:rgba(255,255,255,.105);
+  --line-strong:rgba(255,255,255,.18);
+  --surface:#171716;
+  --surface-raised:#20201e;
+  --surface-high:#292927;
+  --paper:#f0efe9;
+  --paper-ink:#111110;
+  --accent:#f4f3ed;
+  --good:#d7e2d7;
+  --danger:#e0c8c8;
+  --header-height:76px;
+  --ease:cubic-bezier(.2,.72,.24,1);
+  --font:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden}
+body{
+  background:#101010;color:var(--ink);font-family:var(--font);
+  font-size:14px;letter-spacing:.005em;-webkit-font-smoothing:antialiased;
+  user-select:none;-webkit-tap-highlight-color:transparent;
+}
+button{font:inherit;color:inherit}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:disabled{opacity:.34;cursor:not-allowed!important}
+button:disabled:hover{transform:none!important}
+.app-shell{width:100%;height:100%;min-height:0;display:grid;grid-template-rows:var(--header-height) minmax(0,1fr);background:#101010}
+/* ------------------------------ top HUD ------------------------------ */
+.topbar{
+  height:var(--header-height);display:grid;grid-template-columns:minmax(210px,1fr) auto minmax(420px,1fr);
+  align-items:center;gap:22px;padding:0 clamp(18px,3vw,46px);
+  background:rgba(17,17,16,.97);border-bottom:1px solid var(--line);z-index:20;
+}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-mark{width:28px;height:28px;border:1px solid rgba(255,255,255,.72);border-radius:50%;position:relative;flex:0 0 auto}
+.brand-mark:before,.brand-mark:after{content:"";position:absolute;left:6px;right:6px;top:13px;height:1px;background:#eee}
+.brand-mark:after{transform:rotate(90deg)}
+.brand-name{font-size:12px;font-weight:800;letter-spacing:.24em;white-space:nowrap}
+.brand-edition{font-size:8px;letter-spacing:.19em;color:#777;margin-top:4px;white-space:nowrap}
+.primary-nav{display:flex;align-items:center;gap:4px;justify-content:center}
+.nav-button{
+  position:relative;border:0;background:transparent;color:#888782;padding:10px 12px;
+  border-radius:7px;font-size:10px;font-weight:650;letter-spacing:.13em;text-transform:uppercase;
+  cursor:pointer;transition:color .18s ease,background .18s ease;
+}
+.nav-button:hover{color:#fff;background:rgba(255,255,255,.055)}
+.nav-button.active{color:#fff}
+.nav-button.active:after{content:"";position:absolute;bottom:1px;left:13px;right:13px;height:1px;background:#eee}
+.hud-stats{justify-self:end;display:flex;align-items:center;gap:0;min-width:0}
+.hud-stat{min-width:84px;padding:0 15px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
+.hud-stat:first-child{border-left:0}
+.hud-stat-label{font-size:8px;color:#777670;letter-spacing:.17em;text-transform:uppercase;white-space:nowrap}
+.hud-stat-value{font-size:15px;line-height:1;font-weight:680;letter-spacing:.015em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hud-stat-value small{font-size:9px;color:#8b8a85;font-weight:500;margin-left:3px}
+.hud-stat.coins .hud-stat-value:before{content:"◉";font-size:10px;margin-right:7px;color:#d9d8d1}
+.header-icon{
+  width:32px;height:32px;display:grid;place-items:center;margin-left:4px;
+  border:1px solid transparent;border-radius:7px;background:transparent;color:#96958e;
+  cursor:pointer;font-size:15px;transition:all .18s ease;
+}
+.header-icon:hover{color:white;border-color:var(--line-strong);background:#20201e}
+/* ------------------------------ game view ---------------------------- */
+.game-view{position:relative;min-height:0;isolation:isolate;overflow:hidden;background:#111110}
+#gameCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:default}
+#climberHit{
+  position:absolute;z-index:5;display:block;padding:0;border:0;background:transparent;
+  cursor:pointer;touch-action:manipulation;border-radius:44%;
+  transform:translate(-50%,-100%);-webkit-tap-highlight-color:transparent;
+}
+#climberHit:focus-visible{outline:1px dashed rgba(255,255,255,.8);outline-offset:8px}
+#climberHit:active{cursor:grabbing}
+.scene-vignette{position:absolute;inset:0;pointer-events:none;z-index:2;background:linear-gradient(180deg,rgba(0,0,0,.12),transparent 23%,transparent 73%,rgba(0,0,0,.22))}
+.scene-topline{position:absolute;z-index:4;top:25px;left:clamp(20px,3vw,48px);pointer-events:none}
+.scene-kicker{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.48)}
+.scene-location{font-size:18px;font-weight:560;letter-spacing:.045em;margin-top:8px;color:rgba(255,255,255,.91)}
+.scene-coordinate{position:absolute;right:clamp(20px,3vw,48px);top:29px;z-index:4;color:rgba(255,255,255,.38);font-size:9px;letter-spacing:.16em;font-variant-numeric:tabular-nums;pointer-events:none}
+.scene-bottom-left{position:absolute;left:clamp(20px,3vw,48px);bottom:25px;z-index:4;pointer-events:none}
+.objective-label{font-size:8px;letter-spacing:.2em;color:rgba(255,255,255,.43);text-transform:uppercase}
+.objective-value{margin-top:7px;font-size:12px;color:rgba(255,255,255,.8);letter-spacing:.025em}
+.scene-instruction{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;white-space:nowrap;font-size:9px;letter-spacing:.17em;color:rgba(255,255,255,.43);text-transform:uppercase}
+.scene-instruction .key{display:inline-grid;place-items:center;width:20px;height:19px;border:1px solid rgba(255,255,255,.2);border-radius:4px;margin-right:7px;color:rgba(255,255,255,.8);font-size:10px}
+.scene-tools{position:absolute;right:clamp(20px,3vw,48px);bottom:22px;z-index:5;display:flex;gap:7px}
+.scene-tool{
+  width:32px;height:32px;border:1px solid rgba(255,255,255,.16);border-radius:7px;
+  background:rgba(20,20,19,.52);color:rgba(255,255,255,.68);cursor:pointer;
+  display:grid;place-items:center;font-size:13px;backdrop-filter:blur(8px);
+  transition:all .18s ease;
+}
+.scene-tool:hover{color:white;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.36)}
+/* Tiny climb indicator: intentionally not a full-width progress bar. */
+.height-tick{position:absolute;right:clamp(20px,3vw,48px);top:50%;transform:translateY(-50%);z-index:4;display:flex;align-items:center;gap:9px;pointer-events:none;opacity:.72}
+.height-tick-line{height:74px;width:1px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.45),transparent);position:relative}
+.height-tick-line:after{content:"";position:absolute;left:-3px;top:50%;width:7px;height:1px;background:#fff}
+.height-tick-text{writing-mode:vertical-rl;transform:rotate(180deg);font-size:8px;letter-spacing:.16em;color:rgba(255,255,255,.42)}
+/* ------------------------------ overlay ------------------------------ */
+.modal-layer{
+  position:absolute;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+  padding:28px;background:rgba(0,0,0,.57);backdrop-filter:blur(13px);
+}
+.modal-layer.open{display:flex;animation:veil-in .18s ease both}
+@keyframes veil-in{from{opacity:0}to{opacity:1}}
+.modal-window{
+  width:min(820px,100%);max-height:min(690px,calc(100% - 12px));overflow:hidden;
+  display:grid;grid-template-rows:auto minmax(0,1fr);background:#171716;
+  border:1px solid rgba(255,255,255,.16);border-radius:13px;
+  box-shadow:0 24px 90px rgba(0,0,0,.55);animation:window-in .25s var(--ease) both;
+}
+@keyframes window-in{from{opacity:0;transform:translateY(10px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:22px 25px 19px;border-bottom:1px solid var(--line)}
+.modal-eyebrow{font-size:8px;letter-spacing:.2em;color:#77766f;text-transform:uppercase}
+.modal-title{font-size:18px;font-weight:650;letter-spacing:.025em;margin-top:6px}
+.modal-close{border:1px solid var(--line);background:#20201e;color:#999;border-radius:7px;width:31px;height:31px;cursor:pointer;font-size:17px;line-height:1}
+.modal-close:hover{color:#fff;border-color:var(--line-strong)}
+.modal-content{padding:22px 25px 25px;overflow:auto;overscroll-behavior:contain}
+.modal-content::-webkit-scrollbar{width:7px}
+.modal-content::-webkit-scrollbar-thumb{background:#393936;border-radius:10px}
+.modal-intro{font-size:11px;line-height:1.75;color:#8e8d86;max-width:570px;margin:0 0 19px}
+/* ------------------------------ menu content ------------------------- */
+.menu-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.menu-card{background:#20201e;border:1px solid var(--line);border-radius:9px;padding:17px;min-width:0}
+.menu-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.menu-card-title{font-size:12px;font-weight:650}
+.menu-card-sub{font-size:10px;color:#85847e;line-height:1.65;margin-top:7px;max-width:310px}
+.menu-card-value{font-size:21px;font-weight:660;letter-spacing:.02em;margin-top:13px;font-variant-numeric:tabular-nums}
+.menu-card-value small{font-size:9px;color:#777;margin-left:4px;font-weight:500}
+.menu-card-action{width:100%;margin-top:15px;border:1px solid #454541;border-radius:6px;background:#2b2b28;padding:10px 12px;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:10px;letter-spacing:.05em;cursor:pointer;transition:background .16s ease,border .16s ease}
+.menu-card-action:hover{background:#373733;border-color:#64645e}
+.menu-card-action .price{color:#c6c5bd;font-variant-numeric:tabular-nums}
+.menu-card-action.owned{background:rgba(255,255,255,.055);color:#aaa;cursor:default}
+.menu-card-action:disabled{cursor:not-allowed}
+.menu-section-label{grid-column:1/-1;color:#77766f;font-size:8px;letter-spacing:.2em;text-transform:uppercase;margin:8px 0 1px}
+.world-card{position:relative;min-height:145px;overflow:hidden;background:#222220;border:1px solid var(--line);border-radius:9px;padding:16px;display:flex;flex-direction:column;justify-content:space-between}
+.world-card:before{content:"";position:absolute;inset:0;opacity:.4;background:repeating-linear-gradient(135deg,transparent 0 16px,rgba(255,255,255,.035) 16px 17px)}
+.world-card>*{position:relative}
+.world-card-name{font-size:12px;letter-spacing:.08em;font-weight:650}
+.world-card-detail{font-size:9px;color:#8e8d86;line-height:1.6;margin-top:6px;max-width:220px}
+.world-card-bottom{display:flex;justify-content:space-between;align-items:center;margin-top:17px;font-size:9px;color:#aaa}
+.small-action{border:1px solid #555550;background:#292926;color:#eee;border-radius:5px;padding:7px 10px;font-size:9px;cursor:pointer}
+.small-action:hover{background:#41413c}
+.small-action:disabled{opacity:.3}
+.cosmetic-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.cosmetic-card{background:#20201e;border:1px solid var(--line);border-radius:8px;padding:15px 10px 11px;text-align:center;min-width:0}
+.cosmetic-preview{height:68px;display:grid;place-items:center;margin-bottom:10px;color:#f1f0eb}
+.cosmetic-preview svg{width:51px;height:61px;overflow:visible}
+.cosmetic-name{font-size:10px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cosmetic-price{font-size:9px;color:#888;margin-top:5px}
+.cosmetic-card button{width:100%;margin-top:10px;border:1px solid #464641;background:#2a2a27;border-radius:5px;padding:8px 4px;font-size:9px;cursor:pointer}
+.cosmetic-card button:hover{background:#3a3a36}
+.cosmetic-card button:disabled{opacity:.35}
+/* ------------------------------ settings ----------------------------- */
+.settings-list{display:flex;flex-direction:column}
+.setting-row{padding:15px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:20px}
+.setting-row:first-child{padding-top:2px}
+.setting-row:last-child{border-bottom:0}
+.setting-name{font-size:11px;font-weight:600}
+.setting-desc{font-size:9px;color:#85847e;margin-top:5px;line-height:1.5}
+.toggle{width:38px;height:22px;border:1px solid #4b4b46;border-radius:20px;background:#292926;position:relative;cursor:pointer;flex:0 0 auto;transition:background .18s ease}
+.toggle:after{content:"";position:absolute;width:14px;height:14px;top:3px;left:3px;background:#999;border-radius:50%;transition:all .18s ease}
+.toggle.on{background:#e8e7df;border-color:#e8e7df}
+.toggle.on:after{left:19px;background:#171716}
+/* ------------------------------ achievements ------------------------ */
+.achievement-list{display:flex;flex-direction:column;gap:8px}
+.achievement-row{display:flex;align-items:center;gap:13px;padding:12px;background:#20201e;border:1px solid var(--line);border-radius:8px}
+.achievement-icon{width:34px;height:34px;border:1px solid #494944;border-radius:50%;display:grid;place-items:center;color:#ddd;font-size:14px;flex:0 0 auto}
+.achievement-name{font-size:10px;font-weight:650}
+.achievement-desc{font-size:9px;color:#85847e;margin-top:4px}
+.achievement-check{margin-left:auto;font-size:9px;color:#999;white-space:nowrap}
+/* ------------------------------ toast & intro ------------------------ */
+.toast-stack{position:absolute;top:88px;left:50%;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:7px;pointer-events:none;align-items:center}
+.toast{padding:10px 15px;background:#eeede7;color:#151514;border-radius:5px;font-size:10px;font-weight:700;letter-spacing:.055em;box-shadow:0 8px 30px rgba(0,0,0,.22);animation:toast-in .22s var(--ease) both}
+.toast.out{animation:toast-out .26s ease both}
+@keyframes toast-in{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(-7px)}}
+.intro-tip{position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);width:min(310px,calc(100% - 44px));padding:20px;background:rgba(17,17,16,.91);border:1px solid rgba(255,255,255,.2);border-radius:9px;text-align:center;backdrop-filter:blur(12px);box-shadow:0 15px 50px #0007}
+.intro-tip.hidden{display:none}
+.intro-mark{width:35px;height:35px;border:1px solid #888;border-radius:50%;display:grid;place-items:center;margin:0 auto 13px;font-size:18px}
+.intro-title{font-size:12px;font-weight:700;letter-spacing:.1em}
+.intro-copy{font-size:10px;color:#999;line-height:1.7;margin:8px 0 14px}
+.intro-button{border:0;background:#eeede7;color:#111;border-radius:5px;padding:9px 16px;font-size:9px;font-weight:750;letter-spacing:.08em;cursor:pointer}
+/* ------------------------------ responsive -------------------------- */
+@media(max-width:1120px){
+  .topbar{grid-template-columns:minmax(165px,1fr) auto minmax(330px,1fr);gap:10px;padding:0 17px}
+  .nav-button{padding:10px 8px;font-size:9px}
+  .hud-stat{min-width:70px;padding:0 10px}
+}
+@media(max-width:820px){
+  :root{--header-height:68px}
+  .topbar{grid-template-columns:1fr auto;gap:8px}
+  .primary-nav{position:absolute;left:50%;top:var(--header-height);transform:translateX(-50%);z-index:9;background:rgba(17,17,16,.82);padding:4px 8px;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;backdrop-filter:blur(10px)}
+  .hud-stats{grid-column:2;grid-row:1}
+  .brand-edition{display:none}
+  .scene-topline{top:112px}
+  .scene-coordinate{top:119px}
+  .height-tick{display:none}
+}
+@media(max-width:560px){
+  .topbar{padding:0 10px}
+  .brand{gap:7px}.brand-mark{width:23px;height:23px}.brand-mark:before,.brand-mark:after{top:10px;left:5px;right:5px}.brand-name{font-size:9px;letter-spacing:.16em}
+  .hud-stat{min-width:auto;padding:0 7px;gap:4px}.hud-stat-label{font-size:7px;letter-spacing:.1em}.hud-stat-value{font-size:12px}.hud-stat-value small{font-size:8px;margin-left:1px}.hud-stat.coins .hud-stat-value:before{margin-right:3px;font-size:8px}
+  .header-icon{width:26px;height:29px;margin-left:0}
+  .primary-nav{width:calc(100% - 20px);justify-content:space-around;top:var(--header-height)}
+  .nav-button{padding:9px 6px;font-size:8px;letter-spacing:.08em}
+  .scene-topline{top:109px;left:17px}.scene-location{font-size:15px}.scene-coordinate{right:17px;top:116px;font-size:8px}
+  .scene-bottom-left{left:17px;bottom:18px}.scene-instruction{bottom:22px;font-size:7px;letter-spacing:.1em}.scene-instruction .key{width:17px;height:17px;font-size:8px;margin-right:4px}
+  .scene-tools{right:14px;bottom:13px}.scene-tool{width:27px;height:27px}
+  .modal-layer{padding:9px}.modal-window{max-height:calc(100% - 18px);border-radius:9px}.modal-head{padding:16px}.modal-content{padding:15px}
+  .menu-grid{grid-template-columns:1fr}.cosmetic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .menu-section-label{grid-column:1}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="app-shell" id="appShell">
+  <header class="topbar" aria-label="Game status and navigation">
+    <div class="brand" aria-label="Up and Up">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div><div class="brand-name">UP &amp; UP</div><div class="brand-edition">A SMALL GAME ABOUT GOING UP</div></div>
+    </div>
+    <nav class="primary-nav" aria-label="Main menu">
+      <button class="nav-button active" data-menu="play" type="button">Play</button>
+      <button class="nav-button" data-menu="upgrades" type="button">Upgrades</button>
+      <button class="nav-button" data-menu="worlds" type="button">Worlds</button>
+      <button class="nav-button" data-menu="locker" type="button">Locker</button>
+      <button class="nav-button" data-menu="records" type="button">Records</button>
+    </nav>
+    <div class="hud-stats" aria-live="polite">
+      <div class="hud-stat"><span class="hud-stat-label">Altitude</span><span class="hud-stat-value" id="statAltitude">0<small>m</small></span></div>
+      <div class="hud-stat coins"><span class="hud-stat-label">Coins</span><span class="hud-stat-value" id="statCoins">0</span></div>
+      <div class="hud-stat"><span class="hud-stat-label">Size</span><span class="hud-stat-value" id="statSize">1.00<small>x</small></span></div>
+      <button class="header-icon" id="settingsButton" type="button" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <main class="game-view" id="gameView" aria-label="Climbing game">
+    <canvas id="gameCanvas" aria-label="A stickman climbing between platforms"></canvas>
+    <button id="climberHit" type="button" aria-label="Click the stickman to make one jump and earn one coin"></button>
+    <div class="scene-vignette"></div>
+    <div class="scene-topline"><div class="scene-kicker" id="worldKicker">AREA 01 · THE QUIET</div><div class="scene-location" id="worldName">The Quiet</div></div>
+    <div class="scene-coordinate" id="sceneCoordinate">0000 M ABOVE THE START</div>
+    <div class="height-tick" aria-hidden="true"><div class="height-tick-text">KEEP CLIMBING</div><div class="height-tick-line"></div></div>
+    <div class="scene-bottom-left"><div class="objective-label">Next landing</div><div class="objective-value" id="nextLanding">One step higher</div></div>
+    <div class="scene-instruction"><span class="key">CLICK</span> THE CHARACTER TO CLIMB</div>
+    <div class="scene-tools">
+      <button class="scene-tool" id="soundButton" type="button" title="Toggle sound" aria-label="Toggle sound">♩</button>
+      <button class="scene-tool" id="fullscreenButton" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+    </div>
+    <div class="intro-tip" id="introTip">
+      <div class="intro-mark">↟</div>
+      <div class="intro-title">ONE CLICK. ONE STEP.</div>
+      <div class="intro-copy">Click the little climber. He jumps to the next platform, gets one coin, and keeps going. He only moves when you click.</div>
+      <button class="intro-button" id="introStart" type="button">LET'S CLIMB</button>
+    </div>
+    <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  </main>
+
+  <div class="modal-layer" id="modalLayer" aria-hidden="true">
+    <section class="modal-window" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <header class="modal-head">
+        <div><div class="modal-eyebrow" id="modalEyebrow">UP &amp; UP</div><div class="modal-title" id="modalTitle">Upgrades</div></div>
+        <button class="modal-close" id="modalClose" type="button" aria-label="Close menu">×</button>
+      </header>
+      <div class="modal-content" id="modalContent"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   UP & UP — game data
+   All content is local. No libraries, remote assets, accounts or network
+   requests are needed. Save data belongs to this browser only.
+   ===================================================================== */
+const GAME = Object.freeze({
+  title: 'UP & UP',
+  version: 3,
+  storageKey: 'round-and-round.browser-game.v3',
+  legacyKeys: ['rrGame','roundSave'],
+  metresPerStep: 4,
+  stepSpacing: 126,
+  jumpDuration: 760,
+  baseCharacterHeight: 194,
+  maxCharacterScale: 1.62,
+  coinPerClick: 1,
+  worlds: [
+    {id:'quiet',name:'The Quiet',short:'THE QUIET',description:'A calm place to begin. The platforms are close, the air is still.',unlock:0,sky:'#171716',far:'#282825',near:'#353532',light:'#e9e8e1',accent:'#bdbcb4',stars:0},
+    {id:'paper',name:'Paper Hills',short:'PAPER HILLS',description:'Soft slopes and folded stone. The world opens up a little.',unlock:20,sky:'#191918',far:'#30302d',near:'#41413d',light:'#f1f0e9',accent:'#c9c8bf',stars:0},
+    {id:'observatory',name:'The Observatory',short:'OBSERVATORY',description:'Old instruments watch the climb from somewhere above.',unlock:60,sky:'#111313',far:'#272c2b',near:'#3a403e',light:'#eeeee8',accent:'#c1ccc8',stars:18},
+    {id:'cloudline',name:'Cloudline',short:'CLOUDLINE',description:'A long way above the ground. Everything is quieter here.',unlock:120,sky:'#1a1b1d',far:'#303235',near:'#45474a',light:'#f3f3f0',accent:'#d1d1cf',stars:26},
+    {id:'moon',name:'The Moon',short:'THE MOON',description:'A pale horizon, strange shadows and a very small footprint.',unlock:240,sky:'#111114',far:'#29292f',near:'#3c3c44',light:'#f1f0ed',accent:'#c9c8d0',stars:80},
+    {id:'afterlight',name:'Afterlight',short:'AFTERLIGHT',description:'The last known place. The climb may not have an ending.',unlock:420,sky:'#171518',far:'#322d32',near:'#454047',light:'#f1ecef',accent:'#d0c4cd',stars:110}
+  ],
+  upgrades: [
+    {id:'growth',name:'A Little Taller',description:'A permanent increase to the character’s size. Every purchase makes him a little more noticeable.',base:45,step:1.52,max:20,unit:'size'},
+    {id:'spring',name:'Springy Shoes',description:'A more confident jump with a little more hang time. You still make one landing per click.',base:70,step:1.62,max:15,unit:'jump'},
+    {id:'pockets',name:'Friendly Prices',description:'A small discount on character accessories in the locker. Every click still earns exactly one coin.',base:125,step:1.78,max:12,unit:'discount'},
+    {id:'focus',name:'Steady Focus',description:'A smoother landing and a slightly shorter jump animation.',base:95,step:1.66,max:10,unit:'focus'}
+  ],
+  cosmetics: [
+    {id:'none',name:'Just Him',price:0,kind:'none',description:'The original little climber.'},
+    {id:'cap',name:'The Cap',price:90,kind:'hat',description:'A simple little cap.'},
+    {id:'crown',name:'Small Crown',price:260,kind:'crown',description:'A tiny bit of ceremony.'},
+    {id:'halo',name:'Halo',price:360,kind:'halo',description:'A quiet ring above his head.'},
+    {id:'glasses',name:'Round Glasses',price:150,kind:'glasses',description:'For the thoughtful climber.'},
+    {id:'scarf',name:'Long Scarf',price:210,kind:'scarf',description:'A little movement in the wind.'},
+    {id:'bow',name:'Bow Tie',price:175,kind:'bow',description:'Dressed for the occasion.'},
+    {id:'backpack',name:'Tiny Pack',price:320,kind:'pack',description:'He brought the essentials.'}
+  ],
+  achievements: [
+    {id:'first',name:'First Step',description:'Make your first landing.',icon:'↟',test:s=>s.level>=1},
+    {id:'ten',name:'Getting Somewhere',description:'Reach 10 metres.',icon:'↑',test:s=>s.level>=3},
+    {id:'hundred',name:'A Proper Climb',description:'Reach 100 metres.',icon:'⌃',test:s=>s.level>=25},
+    {id:'fivehundred',name:'Above the Clouds',description:'Reach 500 metres.',icon:'☁',test:s=>s.level>=125},
+    {id:'thousand',name:'Still Going',description:'Reach 1,000 metres.',icon:'∞',test:s=>s.level>=250},
+    {id:'clicks50',name:'A Few Clicks',description:'Make 50 landings.',icon:'·',test:s=>s.totalClicks>=50},
+    {id:'clicks250',name:'Dedicated',description:'Make 250 landings.',icon:'••',test:s=>s.totalClicks>=250},
+    {id:'style',name:'Looking Good',description:'Equip a character accessory.',icon:'◇',test:s=>s.ownedCosmetics.some(x=>x!=='none')&&s.equipped!=='none'},
+    {id:'collector',name:'Coin Collector',description:'Earn 100 coins in total.',icon:'◉',test:s=>s.totalCoinsEarned>=100},
+    {id:'worlds',name:'A Change of Scenery',description:'Discover a second world.',icon:'⌂',test:s=>s.unlockedWorlds.length>=2}
+  ]
+});
+
+/* =====================================================================
+   Utility layer
+   ===================================================================== */
+const $ = (selector,root=document) => root.querySelector(selector);
+const $$ = (selector,root=document) => Array.from(root.querySelectorAll(selector));
+const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
+const lerp = (a,b,t) => a+(b-a)*t;
+const easeInOut = t => t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2;
+const easeOut = t => 1-Math.pow(1-t,3);
+const numberFormat = value => Math.floor(value).toLocaleString('en-IE');
+const moneyFormat = value => numberFormat(value)+' ◉';
+const safeNumber = (value,fallback=0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const now = () => performance.now();
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function hash01(n,seed=0){
+  let x=(n*374761393+seed*668265263)|0;
+  x=(x^(x>>>13))*1274126177;
+  x=x^(x>>>16);
+  return (x>>>0)/4294967295;
+}
+function choose(array,index){return array[Math.abs(index)%array.length]}
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g,char=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[char]));
+}
+function setText(selector,value){const node=$(selector);if(node)node.textContent=String(value)}
+
+/* =====================================================================
+   Save model and migration
+   ===================================================================== */
+const DEFAULT_STATE = Object.freeze({
+  level:0,
+  coins:0,
+  totalClicks:0,
+  totalCoinsEarned:0,
+  growth:0,
+  spring:0,
+  pockets:0,
+  focus:0,
+  equipped:'none',
+  ownedCosmetics:['none'],
+  unlockedWorlds:['quiet'],
+  activeWorld:'quiet',
+  discoveredWorlds:['quiet'],
+  achievements:[],
+  sound:false,
+  reducedMotion:reduceMotion,
+  showHints:true,
+  highestLevel:0,
+  lastSaved:0,
+  firstRun:true,
+  totalPlaySeconds:0
+});
+
+function normalizeState(raw){
+  const state={...DEFAULT_STATE};
+  if(!raw||typeof raw!=='object')return state;
+  state.level=clamp(Math.floor(safeNumber(raw.level,0)),0,10000000);
+  state.coins=clamp(Math.floor(safeNumber(raw.coins,0)),0,999999999);
+  state.totalClicks=clamp(Math.floor(safeNumber(raw.totalClicks??raw.clicks,0)),0,999999999);
+  state.totalCoinsEarned=clamp(Math.floor(safeNumber(raw.totalCoinsEarned,state.coins+state.totalClicks)),0,999999999);
+  state.growth=clamp(Math.floor(safeNumber(raw.growth,0)),0,20);
+  state.spring=clamp(Math.floor(safeNumber(raw.spring??raw.jumpPower-1,0)),0,15);
+  state.pockets=clamp(Math.floor(safeNumber(raw.pockets,0)),0,12);
+  state.focus=clamp(Math.floor(safeNumber(raw.focus,0)),0,10);
+  state.ownedCosmetics=Array.isArray(raw.ownedCosmetics)?raw.ownedCosmetics.filter(id=>GAME.cosmetics.some(c=>c.id===id)):['none'];
+  if(!state.ownedCosmetics.includes('none'))state.ownedCosmetics.unshift('none');
+  state.equipped=GAME.cosmetics.some(c=>c.id===raw.equipped)&&state.ownedCosmetics.includes(raw.equipped)?raw.equipped:'none';
+  state.unlockedWorlds=Array.isArray(raw.unlockedWorlds)?raw.unlockedWorlds.filter(id=>GAME.worlds.some(w=>w.id===id)):['quiet'];
+  if(!state.unlockedWorlds.includes('quiet'))state.unlockedWorlds.unshift('quiet');
+  state.discoveredWorlds=Array.isArray(raw.discoveredWorlds)?raw.discoveredWorlds.filter(id=>GAME.worlds.some(w=>w.id===id)):['quiet'];
+  state.activeWorld=state.unlockedWorlds.includes(raw.activeWorld)?raw.activeWorld:'quiet';
+  state.achievements=Array.isArray(raw.achievements)?raw.achievements.filter(id=>GAME.achievements.some(a=>a.id===id)):[];
+  state.sound=Boolean(raw.sound);
+  state.reducedMotion=typeof raw.reducedMotion==='boolean'?raw.reducedMotion:reduceMotion;
+  state.showHints=raw.showHints!==false;
+  state.highestLevel=Math.max(state.level,Math.floor(safeNumber(raw.highestLevel,state.level)));
+  state.lastSaved=safeNumber(raw.lastSaved,0);
+  state.firstRun=raw.firstRun!==false;
+  state.totalPlaySeconds=clamp(safeNumber(raw.totalPlaySeconds,0),0,1e9);
+  return state;
+}
+
+function migrateLegacySave(){
+  for(const key of GAME.legacyKeys){
+    try{
+      const raw=localStorage.getItem(key);
+      if(!raw)continue;
+      const old=JSON.parse(raw);
+      const candidate=normalizeState({
+        level:old.level??old.clicks,
+        coins:old.coins,
+        totalClicks:old.clicks,
+        growth:old.growth,
+        spring:Math.max(0,(old.jumpPower||1)-1),
+        activeWorld:'quiet',
+        ownedCosmetics:['none'],
+        unlockedWorlds:['quiet']
+      });
+      localStorage.setItem(GAME.storageKey,JSON.stringify(candidate));
+      return candidate;
+    }catch(error){console.warn('Could not migrate an older save.',error)}
+  }
+  return {...DEFAULT_STATE};
+}
+
+function loadState(){
+  try{
+    const raw=localStorage.getItem(GAME.storageKey);
+    if(raw)return normalizeState(JSON.parse(raw));
+  }catch(error){console.warn('Save data could not be read. A new game will start.',error)}
+  return migrateLegacySave();
+}
+
+let state=loadState();
+let dirty=false;
+let lastSaveAt=0;
+let playSessionStarted=now();
+let lastSessionCheckpoint=now();
+let menuBeforeModal='play';
+let activeModal=null;
+let gamePaused=false;
+let sceneWidth=0;
+let sceneHeight=0;
+let dpr=1;
+let frameHandle=0;
+let previousFrame=0;
+let soundContext=null;
+let lastToastAt=0;
+
+function markDirty(){dirty=true}
+function saveState(force=false){
+  const time=Date.now();
+  if(!force&&!dirty&&time-lastSaveAt<15000)return;
+  const elapsed=(now()-lastSessionCheckpoint)/1000;
+  if(elapsed>0){state.totalPlaySeconds+=elapsed;lastSessionCheckpoint=now()}
+  state.lastSaved=time;
+  try{
+    localStorage.setItem(GAME.storageKey,JSON.stringify(state));
+    dirty=false;lastSaveAt=time;
+    updateSaveIndicator();
+  }catch(error){
+    console.warn('The browser could not save the game.',error);
+    toast('Browser storage is full. Export a backup in Settings.');
+  }
+}
+function updateSaveIndicator(){
+  const node=$('#saveStatus');
+  if(node)node.textContent='SAVED';
+}
+
+/* =====================================================================
+   Progression and game rules
+   ===================================================================== */
+function currentWorld(){return GAME.worlds.find(world=>world.id===state.activeWorld)||GAME.worlds[0]}
+function worldForLevel(level){
+  let match=GAME.worlds[0];
+  for(const world of GAME.worlds){if(level>=world.unlock)match=world}
+  return match;
+}
+function getCharacterScale(){
+  const clickGrowth=Math.min(state.totalClicks*.00115,.30);
+  const purchasedGrowth=state.growth*.035;
+  return clamp(1+clickGrowth+purchasedGrowth,1,GAME.maxCharacterScale);
+}
+function getNextLandingMetres(){return (state.level+1)*GAME.metresPerStep}
+function getSpringDuration(){return Math.max(430,GAME.jumpDuration-state.spring*19-state.focus*13)}
+function getJumpArc(){return 72+state.spring*7}
+function getUpgradeCost(upgrade){
+  const current=state[upgrade.id]||0;
+  return Math.round(upgrade.base*Math.pow(upgrade.step,current));
+}
+function getCosmeticDiscount(){return Math.min((state.pockets||0)*.035,.35)}
+function getCosmeticCost(item){return Math.max(0,Math.round(item.price*(1-getCosmeticDiscount())))}
+function awardLanding(){
+  state.totalClicks++;
+  const earned=GAME.coinPerClick;
+  state.coins+=earned;
+  state.totalCoinsEarned+=earned;
+  floatText('+1 COIN');
+  state.highestLevel=Math.max(state.highestLevel,state.level);
+  checkWorldUnlocks();
+  checkAchievements();
+  markDirty();
+}
+function checkWorldUnlocks(){
+  for(const world of GAME.worlds){
+    if(state.level>=world.unlock&&!state.unlockedWorlds.includes(world.id)){
+      state.unlockedWorlds.push(world.id);
+      state.discoveredWorlds.push(world.id);
+      state.activeWorld=world.id;
+      toast('NEW AREA DISCOVERED · '+world.name.toUpperCase());
+      markDirty();
+    }
+  }
+}
+function checkAchievements(){
+  for(const achievement of GAME.achievements){
+    if(!state.achievements.includes(achievement.id)&&achievement.test(state)){
+      state.achievements.push(achievement.id);
+      toast('RECORD UNLOCKED · '+achievement.name.toUpperCase());
+      markDirty();
+    }
+  }
+}
+
+/* =====================================================================
+   Canvas renderer
+   ===================================================================== */
+const canvas=$('#gameCanvas');
+const ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});
+const hitTarget=$('#climberHit');
+const scene=$('#gameView');
+const renderState={
+  cameraLevel:0,
+  playerStep:0,
+  playerX:0,
+  playerFeetY:0,
+  jump:null,
+  landingPulse:0,
+  dust:[],
+  floaters:[],
+  stars:[],
+  clouds:[],
+  skyline:[],
+  shake:0,
+  lastWorldId:'quiet',
+  transition:0,
+  pointer:{x:-1000,y:-1000,inside:false},
+  ambientTime:0,
+  playerBlinkAt:0,
+  blinkUntil:0,
+  lastLandingLevel:0
+};
+
+function resizeCanvas(){
+  const rect=scene.getBoundingClientRect();
+  sceneWidth=Math.max(1,rect.width);
+  sceneHeight=Math.max(1,rect.height);
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.round(sceneWidth*dpr);
+  canvas.height=Math.round(sceneHeight*dpr);
+  canvas.style.width=sceneWidth+'px';
+  canvas.style.height=sceneHeight+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  makeAmbientDetails();
+  placeHitTarget();
+}
+function makeAmbientDetails(){
+  renderState.stars=[];
+  renderState.clouds=[];
+  renderState.skyline=[];
+  const world=currentWorld();
+  for(let i=0;i<Math.max(24,Math.floor(sceneWidth/13));i++){
+    renderState.stars.push({x:hash01(i,9)*sceneWidth,y:hash01(i,33)*sceneHeight,r:.35+hash01(i,72)*1.1,a:.08+hash01(i,51)*.24,phase:hash01(i,18)*6.28});
+  }
+  for(let i=0;i<8;i++){
+    renderState.clouds.push({x:hash01(i,121)*sceneWidth,y:hash01(i,122)*sceneHeight*.8,scale:.55+hash01(i,123)*1.1,speed:.7+hash01(i,124)*2,alpha:.025+hash01(i,125)*.035});
+  }
+  for(let i=0;i<32;i++){
+    const w=30+hash01(i,210)*100;
+    renderState.skyline.push({x:i*sceneWidth/32,y:sceneHeight*.49+hash01(i,211)*sceneHeight*.18,w,h:20+hash01(i,212)*90});
+  }
+  renderState.lastWorldId=world.id;
+}
+function setCanvasColor(color){ctx.fillStyle=color;ctx.fillRect(0,0,sceneWidth,sceneHeight)}
+function roundRect(context,x,y,w,h,r){
+  const radius=Math.min(r,w/2,h/2);
+  context.beginPath();context.moveTo(x+radius,y);context.arcTo(x+w,y,x+w,y+h,radius);
+  context.arcTo(x+w,y+h,x,y+h,radius);context.arcTo(x,y+h,x,y,radius);
+  context.arcTo(x,y,x+w,y,radius);context.closePath();
+}
+function drawBackground(time,world){
+  setCanvasColor(world.sky);
+  const grad=ctx.createLinearGradient(0,0,0,sceneHeight);
+  grad.addColorStop(0,world.sky);grad.addColorStop(.63,world.far);grad.addColorStop(1,world.near);
+  ctx.fillStyle=grad;ctx.fillRect(0,0,sceneWidth,sceneHeight);
+  // Far-off circular light, intentionally faint rather than a large UI-like orb.
+  const orbX=sceneWidth*.77,orbY=sceneHeight*.25,orbR=Math.min(sceneWidth,sceneHeight)*.115;
+  const halo=ctx.createRadialGradient(orbX,orbY,orbR*.15,orbX,orbY,orbR*2.7);
+  halo.addColorStop(0,'rgba(255,255,255,.09)');halo.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=halo;ctx.fillRect(orbX-orbR*3,orbY-orbR*3,orbR*6,orbR*6);
+  ctx.beginPath();ctx.arc(orbX,orbY,orbR,0,Math.PI*2);ctx.fillStyle='rgba(245,244,237,.055)';ctx.fill();
+  if(world.stars){
+    for(const star of renderState.stars){
+      const twinkle=.7+.3*Math.sin(time*.001+star.phase);
+      ctx.globalAlpha=star.a*twinkle;ctx.fillStyle=world.light;ctx.beginPath();ctx.arc(star.x,star.y,star.r,0,Math.PI*2);ctx.fill();
+    }
+    ctx.globalAlpha=1;
+  }
+  // Soft long clouds drift slowly behind the climb.
+  for(const cloud of renderState.clouds){
+    const drift=(time*.006*cloud.speed)%(sceneWidth+260);
+    const x=(cloud.x+drift+sceneWidth+130)%(sceneWidth+260)-130;
+    ctx.globalAlpha=cloud.alpha;ctx.fillStyle=world.light;
+    ctx.beginPath();ctx.ellipse(x,cloud.y,85*cloud.scale,13*cloud.scale,0,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.ellipse(x+45*cloud.scale,cloud.y-4,51*cloud.scale,10*cloud.scale,0,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  // Distant irregular silhouettes give each area a sense of scale.
+  const horizon=sceneHeight*.73;
+  ctx.beginPath();ctx.moveTo(0,sceneHeight);
+  for(let x=0;x<=sceneWidth+30;x+=30){
+    const sample=Math.floor(x/30);
+    const point=renderState.skyline[sample%renderState.skyline.length];
+    ctx.lineTo(x,horizon-point.h*.3);
+  }
+  ctx.lineTo(sceneWidth,sceneHeight);ctx.closePath();
+  ctx.fillStyle='rgba(0,0,0,.12)';ctx.fill();
+  // Thin contour lines are the quiet visual signature of the landscape.
+  ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;
+  for(let i=0;i<5;i++){
+    const y=sceneHeight*(.42+i*.105)+Math.sin(time*.0003+i)*8;
+    ctx.beginPath();ctx.moveTo(0,y);
+    ctx.bezierCurveTo(sceneWidth*.27,y-22-i*3,sceneWidth*.65,y+21+i*4,sceneWidth,y-7);
+    ctx.stroke();
+  }
+}
+function platformData(step){
+  const width=sceneWidth;
+  const margin=Math.min(125,width*.17);
+  const usable=Math.max(60,width-margin*2);
+  const swing=(hash01(step,301)-.5)*Math.min(width*.47,330);
+  const wave=Math.sin(step*.83)*Math.min(width*.12,72);
+  const center=clamp(width*.5+swing+wave,margin,width-margin);
+  const platformWidth=clamp(145+hash01(step,302)*63,112,208);
+  const y=sceneHeight*.73-(step-renderState.cameraLevel)*GAME.stepSpacing;
+  return {step,x:center,y,w:platformWidth,depth:9,variation:hash01(step,303)};
+}
+function drawPlatform(platform,world){
+  const {x,y,w,depth}=platform;
+  if(y<-80||y>sceneHeight+100)return;
+  const distance=Math.abs(platform.step-state.level);
+  const alpha=clamp(1-distance*.11,.23,.96);
+  ctx.save();ctx.globalAlpha=alpha;
+  // A short, quiet shadow underneath each ledge.
+  ctx.fillStyle='rgba(0,0,0,.28)';roundRect(ctx,x-w/2+3,y+depth+6,w-6,9,3);ctx.fill();
+  ctx.fillStyle=world.light;roundRect(ctx,x-w/2,y,w,depth,3);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(x-w/2+7,y+depth-2,w-14,2);
+  ctx.fillStyle='rgba(255,255,255,.17)';ctx.fillRect(x-w/2+5,y+2,w-10,1);
+  // A tiny side notch makes the platforms feel hand-built.
+  ctx.strokeStyle='rgba(255,255,255,.28)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(x-w/2+12,y+depth+2);ctx.lineTo(x-w/2+24,y+depth+2);ctx.stroke();
+  if(platform.step===state.level){
+    ctx.globalAlpha=1;
+    ctx.fillStyle='rgba(255,255,255,.7)';ctx.font='8px '+getComputedStyle(document.body).fontFamily;
+    ctx.textAlign='center';ctx.fillText('HERE',x,y+27);
+  }
+  ctx.restore();
+}
+function playerPosition(){
+  const jump=renderState.jump;
+  if(!jump){
+    const p=platformData(state.level);
+    return {x:p.x,step:state.level,arc:0,progress:1,landed:true};
+  }
+  const raw=clamp((now()-jump.started)/jump.duration,0,1);
+  const eased=easeInOut(raw);
+  const from=platformData(jump.from),to=platformData(jump.to);
+  const arc=Math.sin(raw*Math.PI)*jump.arc;
+  return {x:lerp(from.x,to.x,eased),step:lerp(jump.from,jump.to,eased),arc,progress:raw,landed:false};
+}
+function drawCharacter(x,feetY,time,pose,scale){
+  ctx.save();ctx.translate(x,feetY);ctx.scale(scale,scale);
+  const bodyWhite='#f2f1eb';
+  const lineWidth=6.5;
+  const moving=pose==='jump';
+  const swing=moving?Math.sin(pose==='jump'?time*.018:time*.01)*.6:0;
+  const legSwing=moving?Math.sin(time*.017)*.7:0;
+  const blink=time>renderState.playerBlinkAt&&time<renderState.blinkUntil;
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=bodyWhite;ctx.fillStyle='#111110';ctx.lineWidth=lineWidth;
+  // A small grounding shadow keeps the character attached to the platform.
+  ctx.save();ctx.globalAlpha=.16;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(0,2,25,4,0,0,Math.PI*2);ctx.fill();ctx.restore();
+  // Backpack or scarf sits behind the body so it never hides the silhouette.
+  if(state.equipped==='pack'){
+    ctx.strokeStyle=bodyWhite;ctx.lineWidth=5;roundRect(ctx,8,-116,13,35,4);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(9,-109);ctx.lineTo(3,-100);ctx.stroke();
+  }
+  if(state.equipped==='scarf'){
+    ctx.strokeStyle=bodyWhite;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-2,-125);ctx.quadraticCurveTo(9,-115,15,-109);ctx.quadraticCurveTo(30,-105,35,-118);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(15,-109);ctx.quadraticCurveTo(26,-93,22,-83);ctx.stroke();
+  }
+  // Legs: separated strokes, with a restrained swing during the jump.
+  ctx.beginPath();ctx.moveTo(0,-45);ctx.lineTo(-14+legSwing*12,-8);ctx.lineTo(-21+legSwing*15,0);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,-45);ctx.lineTo(14-legSwing*12,-9);ctx.lineTo(22-legSwing*15,0);ctx.stroke();
+  // Body is almost straight; the little angle gives the silhouette life.
+  ctx.beginPath();ctx.moveTo(0,-53);ctx.quadraticCurveTo(-1,-78,0,-103);ctx.stroke();
+  // Arms open slightly on the ascent and lower as the character lands.
+  const armLift=moving?Math.sin(pose==='jump'?time*.017:time*.01)*5:0;
+  ctx.beginPath();ctx.moveTo(0,-91);ctx.quadraticCurveTo(-12,-79,-23-swing*4,-65-armLift);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(0,-91);ctx.quadraticCurveTo(13,-79,23+swing*4,-65-armLift);ctx.stroke();
+  // Head: clean circle, slightly larger than a textbook stick figure.
+  ctx.fillStyle='#111110';ctx.strokeStyle=bodyWhite;ctx.lineWidth=lineWidth;
+  ctx.beginPath();ctx.arc(0,-127,23,0,Math.PI*2);ctx.fill();ctx.stroke();
+  // Face details are intentionally subtle and readable at normal size.
+  ctx.fillStyle=bodyWhite;
+  if(!blink){ctx.beginPath();ctx.arc(-7,-130,2.1,0,Math.PI*2);ctx.arc(7,-130,2.1,0,Math.PI*2);ctx.fill()}
+  else{ctx.strokeStyle=bodyWhite;ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(-10,-130);ctx.lineTo(-4,-130);ctx.moveTo(4,-130);ctx.lineTo(10,-130);ctx.stroke()}
+  ctx.strokeStyle=bodyWhite;ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(0,-123,4.7,.3,Math.PI-.3);ctx.stroke();
+  drawCosmetic(ctx,state.equipped);
+  ctx.restore();
+}
+function drawCosmetic(context,kind){
+  context.save();context.strokeStyle='#f2f1eb';context.fillStyle='#111110';context.lineWidth=3.2;context.lineCap='round';context.lineJoin='round';
+  if(kind==='cap'){
+    context.beginPath();context.moveTo(-19,-146);context.quadraticCurveTo(-9,-161,8,-151);context.lineTo(18,-143);context.lineTo(-21,-143);context.stroke();
+  }else if(kind==='crown'){
+    context.beginPath();context.moveTo(-17,-148);context.lineTo(-16,-161);context.lineTo(-7,-153);context.lineTo(0,-165);context.lineTo(8,-153);context.lineTo(17,-161);context.lineTo(16,-148);context.closePath();context.fill();context.stroke();
+  }else if(kind==='halo'){
+    context.lineWidth=2.5;context.beginPath();context.ellipse(0,-165,20,5,0,0,Math.PI*2);context.stroke();
+  }else if(kind==='glasses'){
+    context.lineWidth=2.4;context.beginPath();context.arc(-7,-130,6,0,Math.PI*2);context.arc(7,-130,6,0,Math.PI*2);context.moveTo(-1,-130);context.lineTo(1,-130);context.stroke();
+  }else if(kind==='bow'){
+    context.beginPath();context.moveTo(-2,-76);context.lineTo(-12,-83);context.lineTo(-12,-69);context.closePath();context.moveTo(2,-76);context.lineTo(12,-83);context.lineTo(12,-69);context.closePath();context.stroke();context.beginPath();context.arc(0,-76,2,0,Math.PI*2);context.stroke();
+  }
+  context.restore();
+}
+function drawParticles(delta){
+  const dt=Math.min(delta,40)/1000;
+  for(let i=renderState.dust.length-1;i>=0;i--){
+    const p=renderState.dust[i];p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=30*dt;
+    if(p.life<=0){renderState.dust.splice(i,1);continue}
+    ctx.globalAlpha=clamp(p.life/p.maxLife,0,1)*.65;ctx.fillStyle='#f1f0e9';ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
+  }
+  for(let i=renderState.floaters.length-1;i>=0;i--){
+    const p=renderState.floaters[i];p.life-=dt;p.y-=24*dt;
+    if(p.life<=0){renderState.floaters.splice(i,1);continue}
+    ctx.globalAlpha=clamp(p.life/p.maxLife,0,1);ctx.fillStyle='#fff';ctx.font='700 10px '+getComputedStyle(document.body).fontFamily;ctx.textAlign='center';ctx.fillText(p.text,p.x,p.y);
+  }
+  ctx.globalAlpha=1;
+}
+function drawWorldDetails(time,world){
+  const yOffset=(renderState.cameraLevel*17)%sceneHeight;
+  ctx.save();ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=1;
+  for(let i=0;i<7;i++){
+    const y=((i*sceneHeight/7+yOffset)%sceneHeight);
+    ctx.beginPath();ctx.moveTo(sceneWidth*.07,y);ctx.lineTo(sceneWidth*.13,y);ctx.moveTo(sceneWidth*.87,y);ctx.lineTo(sceneWidth*.93,y);ctx.stroke();
+  }
+  // World-specific geometry is drawn in the background, never over the climber.
+  if(world.id==='observatory'){
+    ctx.globalAlpha=.12;ctx.strokeStyle=world.light;ctx.lineWidth=1;
+    const cx=sceneWidth*.19,cy=sceneHeight*.33;
+    for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(cx,cy,32+i*15,time*.00008+i*.2,time*.00008+i*.2+Math.PI*1.35);ctx.stroke()}
+    ctx.beginPath();ctx.moveTo(cx-90,cy);ctx.lineTo(cx+90,cy);ctx.moveTo(cx,cy-90);ctx.lineTo(cx,cy+90);ctx.stroke();
+  }else if(world.id==='paper'){
+    ctx.globalAlpha=.08;ctx.strokeStyle=world.light;
+    for(let i=0;i<4;i++){
+      const x=sceneWidth*(.15+i*.22),y=sceneHeight*.55;
+      ctx.beginPath();ctx.moveTo(x-45,y+25);ctx.lineTo(x,y-35-i*8);ctx.lineTo(x+42,y+25);ctx.stroke();
+    }
+  }else if(world.id==='moon'){
+    ctx.globalAlpha=.09;ctx.fillStyle=world.light;
+    for(let i=0;i<5;i++){
+      const x=sceneWidth*(.12+i*.19),y=sceneHeight*(.58+(i%2)*.08);
+      ctx.beginPath();ctx.ellipse(x,y,38+i*5,10+i*2,-.12,0,Math.PI*2);ctx.fill();
+    }
+  }else if(world.id==='afterlight'){
+    ctx.globalAlpha=.11;ctx.strokeStyle=world.light;
+    for(let i=0;i<6;i++){
+      const x=sceneWidth*.5,y=sceneHeight*.4;
+      ctx.beginPath();ctx.arc(x,y,65+i*24,time*.00003,time*.00003+Math.PI*1.2);ctx.stroke();
+    }
+  }
+  ctx.restore();ctx.globalAlpha=1;
+}
+function updateHitTarget(position,feetY,scale){
+  const width=88*scale,height=190*scale;
+  hitTarget.style.width=width+'px';hitTarget.style.height=height+'px';
+  hitTarget.style.left=position.x+'px';hitTarget.style.top=feetY+'px';
+  const isBusy=Boolean(renderState.jump)||gamePaused||activeModal;
+  hitTarget.disabled=Boolean(isBusy);
+  hitTarget.style.cursor=isBusy?'default':'pointer';
+}
+function placeHitTarget(){
+  if(!sceneWidth||!sceneHeight)return;
+  const p=playerPosition();
+  const targetLevel=p.step-((sceneHeight*.73-sceneHeight*.68)/GAME.stepSpacing);
+  renderState.cameraLevel=targetLevel;
+  const feetY=sceneHeight*.68-p.arc;
+  updateHitTarget(p,feetY,getCharacterScale());
+}
+function renderFrame(timestamp){
+  frameHandle=requestAnimationFrame(renderFrame);
+  const delta=previousFrame?timestamp-previousFrame:16.67;
+  previousFrame=timestamp;
+  renderState.ambientTime=timestamp;
+  const world=currentWorld();
+  if(renderState.lastWorldId!==world.id){makeAmbientDetails();renderState.transition=1}
+  const jump=renderState.jump;
+  if(jump){
+    const raw=clamp((now()-jump.started)/jump.duration,0,1);
+    const eased=easeInOut(raw);
+    renderState.playerStep=lerp(jump.from,jump.to,eased);
+    if(raw>=1){
+      state.level=jump.to;
+      renderState.jump=null;
+      renderState.playerStep=state.level;
+      renderState.landingPulse=1;
+      renderState.lastLandingLevel=state.level;
+      createLandingDust(platformData(state.level));
+      checkWorldUnlocks();checkAchievements();
+      updateHUD();markDirty();
+      if(state.level%5===0)toast(state.level*GAME.metresPerStep+' METRES');
+    }
+  }else renderState.playerStep=state.level;
+  const targetCamera=renderState.playerStep-((sceneHeight*.73-sceneHeight*.68)/GAME.stepSpacing);
+  const cameraEase=state.reducedMotion?1:1-Math.pow(.001,Math.min(delta,50)/1000);
+  renderState.cameraLevel=lerp(renderState.cameraLevel,targetCamera,cameraEase);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  drawBackground(timestamp,world);
+  drawWorldDetails(timestamp,world);
+  const low=Math.floor(renderState.cameraLevel)-3;
+  const high=Math.ceil(renderState.cameraLevel)+6;
+  for(let step=low;step<=high;step++)drawPlatform(platformData(step),world);
+  const position=jump?playerPosition():{x:platformData(state.level).x,step:state.level,arc:0,progress:1};
+  const feetY=sceneHeight*.73-(position.step-renderState.cameraLevel)*GAME.stepSpacing-position.arc;
+  const scale=getCharacterScale();
+  if(renderState.landingPulse>0)renderState.landingPulse=Math.max(0,renderState.landingPulse-delta/340);
+  const bodyScale=scale*(1+renderState.landingPulse*.025);
+  drawCharacter(position.x,feetY,timestamp,jump?'jump':'idle',bodyScale);
+  drawParticles(delta);
+  // A restrained ground line and corner marks make the view feel framed.
+  ctx.save();ctx.strokeStyle='rgba(255,255,255,.055)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,sceneHeight-1);ctx.lineTo(sceneWidth,sceneHeight-1);ctx.stroke();
+  const inset=18,len=17;ctx.strokeStyle='rgba(255,255,255,.12)';
+  [[inset,inset,1,1],[sceneWidth-inset,inset,-1,1],[inset,sceneHeight-inset,1,-1],[sceneWidth-inset,sceneHeight-inset,-1,-1]].forEach(([x,y,sx,sy])=>{ctx.beginPath();ctx.moveTo(x,y+sy*len);ctx.lineTo(x,y);ctx.lineTo(x+sx*len,y);ctx.stroke()});
+  ctx.restore();
+  updateHitTarget(position,feetY,scale);
+  if(renderState.transition>0)renderState.transition=Math.max(0,renderState.transition-delta/650);
+}
+function createLandingDust(platform){
+  if(state.reducedMotion)return;
+  for(let i=0;i<9;i++){
+    const angle=Math.PI+(i/8)*Math.PI;
+    const speed=22+Math.random()*40;
+    const life=.32+Math.random()*.22;
+    renderState.dust.push({x:platform.x+(Math.random()-.5)*24,y:platform.y+3,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed-8,size:1+Math.random()*1.7,life,maxLife:life});
+  }
+}
+function floatText(text){
+  const p=platformData(state.level);
+  renderState.floaters.push({x:p.x+24,y:p.y-35,text,life:.85,maxLife:.85});
+}
+
+/* =====================================================================
+   Click-to-climb input
+   One accepted click performs exactly one jump and awards exactly one
+   base coin. Input is locked until the character lands. There is no timer
+   that repeatedly triggers jumps and no held-button auto-repeat.
+   ===================================================================== */
+function climb(){
+  if(renderState.jump||gamePaused||activeModal)return;
+  const from=state.level;
+  const to=from+1;
+  awardLanding();
+  renderState.jump={from,to,started:now(),duration:getSpringDuration(),arc:getJumpArc()};
+  state.highestLevel=Math.max(state.highestLevel,to);
+  updateHUD();markDirty();playSound('jump');
+  $('#nextLanding').textContent='Landing at '+(to*GAME.metresPerStep)+' metres';
+  hitTarget.disabled=true;
+  hitTarget.blur();
+}
+hitTarget.addEventListener('click',event=>{event.preventDefault();climb()});
+$('#introStart').addEventListener('click',()=>{
+  $('#introTip').classList.add('hidden');state.firstRun=false;markDirty();saveState(true);hitTarget.focus();
+});
+
+/* Keyboard support is a convenience, but the character remains the main
+   control. Repeated keydown events are naturally ignored while airborne. */
+document.addEventListener('keydown',event=>{
+  if(event.repeat)return;
+  if(event.key==='Escape'&&activeModal){closeModal();return}
+  if(activeModal)return;
+  if(event.code==='Space'||event.code==='Enter'){
+    const tag=document.activeElement?.tagName;
+    if(tag==='BUTTON'&&document.activeElement!==hitTarget)return;
+    event.preventDefault();climb();
+  }
+});
+
+/* =====================================================================
+   HUD and world labels
+   ===================================================================== */
+function updateHUD(){
+  const altitude=state.level*GAME.metresPerStep;
+  setText('#statAltitude',numberFormat(altitude));
+  setText('#statCoins',numberFormat(state.coins));
+  setText('#statSize',getCharacterScale().toFixed(2));
+  setText('#worldKicker','AREA '+String(GAME.worlds.findIndex(w=>w.id===currentWorld().id)+1).padStart(2,'0')+' · '+currentWorld().short);
+  setText('#worldName',currentWorld().name);
+  setText('#sceneCoordinate',numberFormat(altitude)+' M ABOVE THE START');
+  setText('#nextLanding','One step higher · '+numberFormat(getNextLandingMetres())+' m');
+  $('#soundButton').textContent=state.sound?'♫':'♩';
+  $('#soundButton').setAttribute('aria-label',state.sound?'Mute sound':'Enable sound');
+}
+
+/* =====================================================================
+   Audio: a small original synthesized sound, disabled by default.
+   ===================================================================== */
+function playSound(kind){
+  if(!state.sound)return;
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)return;
+    if(!soundContext)soundContext=new Audio();
+    if(soundContext.state==='suspended')soundContext.resume();
+    const oscillator=soundContext.createOscillator();
+    const gain=soundContext.createGain();
+    const start=soundContext.currentTime;
+    oscillator.type='sine';
+    const base=kind==='purchase'?480:kind==='unlock'?610:330;
+    oscillator.frequency.setValueAtTime(base,start);
+    oscillator.frequency.exponentialRampToValueAtTime(base*1.35,start+.075);
+    gain.gain.setValueAtTime(.0001,start);
+    gain.gain.exponentialRampToValueAtTime(.045,start+.014);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+.18);
+    oscillator.connect(gain);gain.connect(soundContext.destination);
+    oscillator.start(start);oscillator.stop(start+.2);
+  }catch(error){console.debug('Audio is unavailable in this browser.',error)}
+}
+
+/* =====================================================================
+   Notifications
+   ===================================================================== */
+function toast(message){
+  const stack=$('#toastStack');
+  const node=document.createElement('div');node.className='toast';node.textContent=message;
+  stack.appendChild(node);
+  while(stack.children.length>3)stack.firstElementChild.remove();
+  window.setTimeout(()=>{node.classList.add('out');window.setTimeout(()=>node.remove(),300)},2100);
+  lastToastAt=now();
+}
+
+/* =====================================================================
+   Modal framework
+   ===================================================================== */
+function openModal(name){
+  if(renderState.jump){toast('WAIT FOR THE LANDING');return}
+  activeModal=name;gamePaused=true;menuBeforeModal=name;
+  const modal=$('#modalLayer');modal.classList.add('open');modal.setAttribute('aria-hidden','false');
+  renderModal(name);$('#modalClose').focus();
+  $$('.nav-button').forEach(button=>button.classList.toggle('active',button.dataset.menu===name));
+  saveState(true);
+}
+function closeModal(){
+  const modal=$('#modalLayer');modal.classList.remove('open');modal.setAttribute('aria-hidden','true');
+  activeModal=null;gamePaused=false;
+  $$('.nav-button').forEach(button=>button.classList.toggle('active',button.dataset.menu==='play'));
+  hitTarget.focus({preventScroll:true});
+}
+$('#modalClose').addEventListener('click',closeModal);
+$('#modalLayer').addEventListener('pointerdown',event=>{if(event.target===$('#modalLayer'))closeModal()});
+$('#settingsButton').addEventListener('click',()=>openModal('settings'));
+$$('.nav-button').forEach(button=>button.addEventListener('click',()=>{
+  const name=button.dataset.menu;
+  if(name==='play'){if(activeModal)closeModal();else $$('.nav-button').forEach(item=>item.classList.toggle('active',item===button));return}
+  openModal(name);
+}));
+
+function modalHeader(eyebrow,title,intro=''){
+  setText('#modalEyebrow',eyebrow);setText('#modalTitle',title);
+  return intro?`<p class="modal-intro">${escapeHTML(intro)}</p>`:'';
+}
+function renderModal(name){
+  const content=$('#modalContent');
+  let html='';
+  if(name==='upgrades')html=renderUpgrades();
+  else if(name==='worlds')html=renderWorlds();
+  else if(name==='locker')html=renderLocker();
+  else if(name==='records')html=renderRecords();
+  else if(name==='settings')html=renderSettings();
+  else{setText('#modalEyebrow','UP & UP');setText('#modalTitle','Ready to climb?');html='<p class="modal-intro">Close this window and click the character to take the next step.</p>'}
+  content.innerHTML=html;
+  bindModalActions();
+}
+
+/* ------------------------------ upgrades ----------------------------- */
+function renderUpgrades(){
+  setText('#modalEyebrow','MAKE THE CLIMB YOURS');setText('#modalTitle','Upgrades');
+  let html='<p class="modal-intro">Spend the coins you earn from landing. Your basic click always gives one coin. Upgrades improve the feel of the climb without turning it into an automatic game.</p><div class="menu-grid">';
+  for(const upgrade of GAME.upgrades){
+    const count=state[upgrade.id]||0;
+    const cost=getUpgradeCost(upgrade);
+    const maxed=count>=upgrade.max;
+    const value=upgrade.id==='growth'?getCharacterScale().toFixed(2)+'×':upgrade.id==='spring'?getJumpArc()+' px':upgrade.id==='pockets'?Math.round(Math.min(count*.035,.35)*100)+'% off cosmetics':Math.max(430,GAME.jumpDuration-state.spring*19-state.focus*13)+' ms';
+    html+=`<article class="menu-card"><div class="menu-card-top"><div><div class="menu-card-title">${escapeHTML(upgrade.name)}</div><div class="menu-card-sub">${escapeHTML(upgrade.description)}</div></div><div class="menu-card-value">${count}<small>/${upgrade.max}</small></div></div><div class="menu-card-value">${value}</div><button class="menu-card-action" data-action="buy-upgrade" data-id="${upgrade.id}" ${maxed||state.coins<cost?'disabled':''}><span>${maxed?'MAXIMUM REACHED':'IMPROVE'}</span><span class="price">${maxed?'—':moneyFormat(cost)}</span></button></article>`;
+  }
+  html+='</div><p class="modal-intro" style="margin:17px 0 0">The stickman keeps climbing one platform per click. Springy Shoes change the jump feel, not the number of landings.</p>';
+  return html;
+}
+function purchaseUpgrade(id){
+  const upgrade=GAME.upgrades.find(item=>item.id===id);if(!upgrade)return;
+  const count=state[id]||0;const cost=getUpgradeCost(upgrade);
+  if(count>=upgrade.max){toast('THAT UPGRADE IS MAXED');return}
+  if(state.coins<cost){toast('NOT ENOUGH COINS');return}
+  state.coins-=cost;state[id]++;markDirty();playSound('purchase');
+  toast(upgrade.name.toUpperCase()+' IMPROVED');updateHUD();renderModal('upgrades');
+  saveState(true);
+}
+
+/* ------------------------------ worlds ------------------------------- */
+function renderWorlds(){
+  setText('#modalEyebrow','PLACES TO DISCOVER');setText('#modalTitle','Worlds');
+  let html='<p class="modal-intro">New places appear as you climb. Each one has its own atmosphere and platform details. You can revisit any place you have discovered.</p><div class="menu-grid">';
+  for(const world of GAME.worlds){
+    const unlocked=state.unlockedWorlds.includes(world.id);
+    const active=state.activeWorld===world.id;
+    html+=`<article class="world-card"><div><div class="world-card-name">${escapeHTML(world.name)}</div><div class="world-card-detail">${escapeHTML(world.description)}</div></div><div class="world-card-bottom"><span>${unlocked?'DISCOVERED':numberFormat(world.unlock*GAME.metresPerStep)+' M REQUIRED'}</span><button class="small-action" data-action="visit-world" data-id="${world.id}" ${!unlocked||active?'disabled':''}>${active?'CURRENT':unlocked?'VISIT':'LOCKED'}</button></div></article>`;
+  }
+  html+='</div>';
+  return html;
+}
+function visitWorld(id){
+  if(!state.unlockedWorlds.includes(id)){toast('THIS PLACE IS STILL TOO FAR AWAY');return}
+  state.activeWorld=id;markDirty();updateHUD();renderModal('worlds');playSound('unlock');saveState(true);toast('NOW VISITING · '+currentWorld().name.toUpperCase());
+}
+
+/* ------------------------------ locker ------------------------------- */
+function cosmeticFigure(kind){
+  const extra=kind==='cap'?'<path d="M13 25 L13 10 Q28 -2 43 12 L51 24 Z M8 25 L55 25"/>':
+    kind==='crown'?'<path d="M13 21 L13 7 L24 15 L31 2 L39 15 L51 7 L50 22 Z"/>':
+    kind==='halo'?'<ellipse cx="31" cy="4" rx="19" ry="5"/>':
+    kind==='glasses'?'<circle cx="23" cy="29" r="6"/><circle cx="39" cy="29" r="6"/><path d="M29 29 L33 29"/>':
+    kind==='scarf'?'<path d="M30 54 Q48 48 46 63 L45 77"/>':
+    kind==='bow'?'<path d="M30 48 L17 40 L17 56 Z M32 48 L45 40 L45 56 Z"/>':
+    kind==='pack'?'<rect x="41" y="39" width="10" height="25" rx="3"/>':'';
+  return `<svg viewBox="0 0 62 88" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="31" cy="28" r="13"/><path d="M31 41 L31 66 M31 48 L17 59 M31 48 L45 59 M31 66 L20 84 M31 66 L42 84"/>${extra}</g></svg>`;
+}
+function renderLocker(){
+  setText('#modalEyebrow','MAKE HIM YOURS');setText('#modalTitle','Character locker');
+  let html='<p class="modal-intro">A few small things for your climbing companion. Accessories are cosmetic and stay equipped when you visit another world.</p><div class="cosmetic-grid">';
+  for(const item of GAME.cosmetics){
+    const owned=state.ownedCosmetics.includes(item.id);const equipped=state.equipped===item.id;const price=getCosmeticCost(item);
+    html+=`<article class="cosmetic-card"><div class="cosmetic-preview">${cosmeticFigure(item.kind)}</div><div class="cosmetic-name">${escapeHTML(item.name)}</div><div class="cosmetic-price">${owned?'OWNED':moneyFormat(price)}</div><button data-action="cosmetic" data-id="${item.id}" ${equipped?'disabled':!owned&&state.coins<price?'disabled':''}>${equipped?'EQUIPPED':owned?'EQUIP':'BUY'}</button></article>`;
+  }
+  html+='</div>';
+  return html;
+}
+function buyOrEquipCosmetic(id){
+  const item=GAME.cosmetics.find(c=>c.id===id);if(!item)return;
+  if(!state.ownedCosmetics.includes(id)){
+    const price=getCosmeticCost(item);
+    if(state.coins<price){toast('NOT ENOUGH COINS');return}
+    state.coins-=price;state.ownedCosmetics.push(id);playSound('purchase');
+  }
+  state.equipped=id;markDirty();checkAchievements();updateHUD();renderModal('locker');saveState(true);toast(item.name.toUpperCase()+' EQUIPPED');
+}
+
+/* ------------------------------ records ------------------------------ */
+function renderRecords(){
+  setText('#modalEyebrow','THE CLIMB SO FAR');setText('#modalTitle','Records');
+  let html=`<p class="modal-intro">Little milestones from this save. Nothing expires and there are no daily timers.</p><div class="menu-grid"><article class="menu-card"><div class="menu-card-title">Highest altitude</div><div class="menu-card-value">${numberFormat(state.highestLevel*GAME.metresPerStep)}<small>m</small></div></article><article class="menu-card"><div class="menu-card-title">Landings made</div><div class="menu-card-value">${numberFormat(state.totalClicks)}</div></article><article class="menu-card"><div class="menu-card-title">Coins earned</div><div class="menu-card-value">${numberFormat(state.totalCoinsEarned)}</div></article><article class="menu-card"><div class="menu-card-title">Places discovered</div><div class="menu-card-value">${state.unlockedWorlds.length}<small>/ ${GAME.worlds.length}</small></div></article></div><div style="height:18px"></div><div class="achievement-list">`;
+  for(const item of GAME.achievements){
+    const complete=state.achievements.includes(item.id);
+    html+=`<div class="achievement-row"><div class="achievement-icon">${item.icon}</div><div><div class="achievement-name">${escapeHTML(item.name)}</div><div class="achievement-desc">${escapeHTML(item.description)}</div></div><div class="achievement-check">${complete?'UNLOCKED':'LOCKED'}</div></div>`;
+  }
+  html+='</div>';
+  return html;
+}
+
+/* ------------------------------ settings ----------------------------- */
+function renderSettings(){
+  setText('#modalEyebrow','MAKE YOUR GAME COMFORTABLE');setText('#modalTitle','Settings');
+  return `<p class="modal-intro">A few options for how the game feels. Your progress is saved locally in this browser.</p><div class="settings-list">
+    <div class="setting-row"><div><div class="setting-name">Sound effects</div><div class="setting-desc">Small original tones for jumps and purchases. Off by default.</div></div><button class="toggle ${state.sound?'on':''}" data-action="toggle" data-id="sound" aria-label="Toggle sound"></button></div>
+    <div class="setting-row"><div><div class="setting-name">Reduced motion</div><div class="setting-desc">Shorter transitions and fewer ambient movements.</div></div><button class="toggle ${state.reducedMotion?'on':''}" data-action="toggle" data-id="reducedMotion" aria-label="Toggle reduced motion"></button></div>
+    <div class="setting-row"><div><div class="setting-name">Show hints</div><div class="setting-desc">Keep the small click instruction visible.</div></div><button class="toggle ${state.showHints?'on':''}" data-action="toggle" data-id="showHints" aria-label="Toggle hints"></button></div>
+    <div class="setting-row"><div><div class="setting-name">Save a backup</div><div class="setting-desc">Download your game progress as a small JSON file.</div></div><button class="small-action" data-action="export-save">EXPORT SAVE</button></div>
+    <div class="setting-row"><div><div class="setting-name">Restore a backup</div><div class="setting-desc">Load a save file previously exported from this game.</div></div><button class="small-action" data-action="import-save">IMPORT SAVE</button></div>
+    <div class="setting-row"><div><div class="setting-name">Reset this save</div><div class="setting-desc">Start over from the first platform. This cannot be undone.</div></div><button class="small-action" data-action="reset-save">RESET</button></div>
+    <div class="setting-row"><div><div class="setting-name">Build</div><div class="setting-desc">UP &amp; UP · Browser Edition · ${GAME.version}.0</div></div><span id="saveStatus" style="font-size:9px;color:#aaa">SAVED</span></div>
+  </div><input id="saveFileInput" type="file" accept="application/json,.json" hidden>`;
+}
+
+/* =====================================================================
+   Modal event delegation
+   ===================================================================== */
+function bindModalActions(){
+  const content=$('#modalContent');
+  content.onclick=event=>{
+    const button=event.target.closest('[data-action]');if(!button)return;
+    const action=button.dataset.action,id=button.dataset.id;
+    if(action==='buy-upgrade')purchaseUpgrade(id);
+    else if(action==='visit-world')visitWorld(id);
+    else if(action==='cosmetic')buyOrEquipCosmetic(id);
+    else if(action==='toggle')toggleSetting(id);
+    else if(action==='export-save')exportSave();
+    else if(action==='import-save')$('#saveFileInput')?.click();
+    else if(action==='reset-save')resetSave();
+  };
+  const input=$('#saveFileInput');
+  if(input)input.addEventListener('change',handleImportFile,{once:true});
+}
+function toggleSetting(id){
+  if(!['sound','reducedMotion','showHints'].includes(id))return;
+  state[id]=!state[id];markDirty();saveState(true);updateHUD();renderModal('settings');
+  if(id==='sound'&&state.sound)playSound('purchase');
+}
+
+/* =====================================================================
+   Save import/export and reset
+   ===================================================================== */
+function exportSave(){
+  saveState(true);
+  const payload={game:GAME.title,version:GAME.version,exportedAt:new Date().toISOString(),state};
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob);const link=document.createElement('a');
+  link.href=url;link.download='round-and-round-save.json';document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);toast('SAVE BACKUP EXPORTED');
+}
+function handleImportFile(event){
+  const file=event.target.files?.[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const parsed=JSON.parse(String(reader.result));
+      const incoming=normalizeState(parsed.state||parsed);
+      if(!confirm('Replace the current game with this backup?'))return;
+      state=incoming;saveState(true);updateHUD();renderModal('settings');toast('BACKUP RESTORED');
+    }catch(error){alert('That save file could not be read. Choose a UP & UP JSON backup.');}
+  };
+  reader.onerror=()=>alert('The save file could not be opened.');
+  reader.readAsText(file);
+}
+function resetSave(){
+  const accepted=confirm('Reset all UP & UP progress in this browser? This cannot be undone.');
+  if(!accepted)return;
+  try{localStorage.removeItem(GAME.storageKey)}catch(error){console.warn(error)}
+  state=normalizeState(DEFAULT_STATE);renderState.level=0;renderState.jump=null;renderState.cameraLevel=0;
+  renderState.dust=[];renderState.floaters=[];renderState.playerStep=0;
+  updateHUD();saveState(true);renderModal('settings');toast('A NEW CLIMB BEGINS');
+}
+
+/* =====================================================================
+   Fullscreen, sound, hints and browser lifecycle
+   ===================================================================== */
+$('#soundButton').addEventListener('click',()=>{
+  state.sound=!state.sound;markDirty();updateHUD();saveState(true);
+  if(state.sound)playSound('purchase');
+});
+$('#fullscreenButton').addEventListener('click',async()=>{
+  try{
+    if(!document.fullscreenElement)await document.documentElement.requestFullscreen();
+    else await document.exitFullscreen();
+  }catch(error){toast('FULLSCREEN IS NOT AVAILABLE HERE')}
+});
+document.addEventListener('fullscreenchange',()=>setText('#fullscreenButton',document.fullscreenElement?'⊡':'⛶'));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveState(true)});
+window.addEventListener('beforeunload',()=>saveState(true));
+window.addEventListener('pagehide',()=>saveState(true));
+window.addEventListener('resize',()=>resizeCanvas(),{passive:true});
+if('ResizeObserver'in window){const observer=new ResizeObserver(()=>resizeCanvas());observer.observe(scene)}
+
+/* =====================================================================
+   Pointer feedback and small character behaviour
+   ===================================================================== */
+scene.addEventListener('pointermove',event=>{
+  const rect=scene.getBoundingClientRect();
+  renderState.pointer.x=event.clientX-rect.left;
+  renderState.pointer.y=event.clientY-rect.top;
+  renderState.pointer.inside=true;
+  if(!renderState.jump&&!activeModal){
+    const target=hitTarget.getBoundingClientRect();
+    const inside=event.clientX>=target.left&&event.clientX<=target.right&&event.clientY>=target.top&&event.clientY<=target.bottom;
+    scene.style.cursor=inside?'pointer':'default';
+  }
+});
+scene.addEventListener('pointerleave',()=>{renderState.pointer.inside=false;scene.style.cursor='default'});
+scene.addEventListener('contextmenu',event=>event.preventDefault());
+
+function scheduleBlink(){
+  if(document.hidden)return;
+  const delay=3200+Math.random()*3200;
+  window.setTimeout(()=>{
+    const time=now();renderState.playerBlinkAt=time;renderState.blinkUntil=time+125;
+    scheduleBlink();
+  },delay);
+}
+scheduleBlink();
+
+/* =====================================================================
+   Help text visibility
+   ===================================================================== */
+function applyHintSetting(){
+  const instruction=$('.scene-instruction');
+  if(instruction)instruction.style.opacity=state.showHints?'1':'0';
+}
+const originalUpdateHUD=updateHUD;
+updateHUD=function(){originalUpdateHUD();applyHintSetting()};
+
+/* =====================================================================
+   Start-up sequence
+   ===================================================================== */
+function initializeGame(){
+  resizeCanvas();
+  renderState.playerStep=state.level;
+  renderState.cameraLevel=state.level-((sceneHeight*.73-sceneHeight*.68)/GAME.stepSpacing);
+  checkWorldUnlocks();checkAchievements();
+  updateHUD();
+  if(!state.firstRun)$('#introTip').classList.add('hidden');
+  else $('#introTip').classList.remove('hidden');
+  saveState(true);
+  if(frameHandle)cancelAnimationFrame(frameHandle);
+  frameHandle=requestAnimationFrame(renderFrame);
+}
+
+initializeGame();
+
+/* =====================================================================
+   Additional game-state helpers
+   These are kept in the source rather than hidden in a minified bundle so
+   the one-file game remains editable and understandable.
+   ===================================================================== */
+function getGameSummary(){
+  return {
+    title:GAME.title,
+    altitude:state.level*GAME.metresPerStep,
+    coins:state.coins,
+    landings:state.totalClicks,
+    size:getCharacterScale(),
+    activeWorld:currentWorld().name,
+    discoveredWorlds:state.unlockedWorlds.length,
+    achievements:state.achievements.length
+  };
+}
+function canAfford(cost){return Number.isFinite(cost)&&cost>=0&&state.coins>=cost}
+function isWorldUnlocked(id){return state.unlockedWorlds.includes(id)}
+function isCosmeticOwned(id){return state.ownedCosmetics.includes(id)}
+function getAchievementProgress(){
+  const unlocked=new Set(state.achievements);
+  return GAME.achievements.map(item=>({id:item.id,name:item.name,unlocked:unlocked.has(item.id)}));
+}
+function getNextWorld(){return GAME.worlds.find(world=>!isWorldUnlocked(world.id))||null}
+function getDistanceToNextWorld(){
+  const next=getNextWorld();
+  return next?Math.max(0,(next.unlock-state.level)*GAME.metresPerStep):0;
+}
+function getSessionDuration(){return state.totalPlaySeconds+(now()-playSessionStarted)/1000}
+function getCurrentJumpDescription(){
+  if(!renderState.jump)return 'Ready for the next step';
+  const elapsed=clamp((now()-renderState.jump.started)/renderState.jump.duration,0,1);
+  return elapsed<.5?'On the way up':'Coming down';
+}
+function pauseGame(){gamePaused=true;saveState(true)}
+function resumeGame(){if(!activeModal)gamePaused=false}
+function grantDebugSafeDefaults(){
+  state.level=clamp(state.level,0,10000000);
+  state.coins=clamp(state.coins,0,999999999);
+  state.growth=clamp(state.growth,0,20);
+  state.spring=clamp(state.spring,0,15);
+}
+function getPlatformStepSpacing(){return GAME.stepSpacing}
+function getWorldUnlockAltitude(world){return world.unlock*GAME.metresPerStep}
+function getCosmeticPrice(id){const item=GAME.cosmetics.find(entry=>entry.id===id);return item?getCosmeticCost(item):null}
+function getUpgradeLabel(id){return GAME.upgrades.find(item=>item.id===id)?.name??'Unknown upgrade'}
+function recordLandingForDiagnostics(){return {level:state.level,playerStep:renderState.playerStep,jumping:Boolean(renderState.jump)}}
+
+/* The functions above intentionally remain small and named: they are useful
+   entry points for anyone who wants to tune the game or add a new world. */
+</script>
+</body>
+</html>
